@@ -189,7 +189,7 @@
   <section>
     <p class="status" id="status"></p>
     <div id="results">
-      <div class="card empty"><div>No photo yet</div>Choose a skin photo on the left, or click <b>Try a sample image</b>.</div>
+      <div class="card empty"><div>Loading sample…</div>Showing a sample image. Choose your own skin photo on the left anytime.</div>
     </div>
   </section>
 </main>
@@ -680,6 +680,7 @@ document.querySelectorAll('aside input, aside select').forEach(el => {
   if (el.id === 'file') return;
   el.addEventListener(el.type === 'range' ? 'input' : 'change', () => schedule());
 });
+makeSample();   // show the sample image + results on first load
 </script>
 </body>
 </html>
