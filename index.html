@@ -27,6 +27,35 @@
     background: linear-gradient(120deg, #eef3f8 0%, #f1f5ef 55%, #f4f0f8 100%);
     border-bottom: 1px solid var(--line);
   }
+  .head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+  .engine {
+    background: rgba(255,255,255,.85); border: 1px solid var(--line); border-radius: 10px;
+    padding: 10px 12px; width: 290px; font-size: 13px;
+  }
+  .engine .eng-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 7px; }
+  .engine .eng-top b { color: var(--blue); }
+  .engine .eng-top b.py { color: var(--lilac); }
+  .pydrop {
+    border: 2px dashed #cfc6dc; border-radius: 8px; padding: 7px; text-align: center; cursor: pointer;
+    color: var(--muted); transition: background .15s, border-color .15s;
+  }
+  .pydrop:hover, .pydrop.over { background: #f4f0f8; border-color: var(--lilac); }
+  .pydrop b { color: var(--ink); }
+  .pyinfo { margin-top: 7px; font-size: 12px; color: var(--muted); }
+  .pyinfo .btn { padding: 4px 9px; font-size: 12px; margin-top: 5px; }
+  .pyinfo .err { color: var(--red); }
+  .btn.lilac { background: var(--lilac); border-color: var(--lilac); }
+  .errbox {
+    padding: 12px 14px; border-radius: 8px; background: #fff3f3; border-left: 3px solid var(--red);
+    color: #7a1010; font-size: 13px; margin-bottom: 14px;
+  }
+  .errbox pre { background: #fff; max-height: 260px; color: #5a1010; }
+  .pyresult .preview { width: 100%; border: 1px solid var(--line); border-radius: 10px; background: #fff; display: block; }
+  .outs { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin-top: 12px; }
+  .outs img { width: 100%; display: block; border-radius: 4px; background: #f0f0f0; image-rendering: auto; }
+  .source-tag { display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 20px; margin-bottom: 10px; }
+  .source-tag.builtin { background: #eef3f8; color: var(--blue); }
+  .source-tag.py { background: #f4f0f8; color: #6d5690; }
   h1 { font-family: Georgia, "Times New Roman", serif; font-weight: normal; font-size: 28px; margin: 0 0 4px; }
   h1 span { color: var(--blue); }
   .sub { color: var(--muted); margin: 0; }
@@ -48,6 +77,7 @@
   .btn {
     display: inline-block; border: 1px solid var(--blue); background: var(--blue); color: #fff;
     padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: inherit;
+    text-decoration: none;
   }
   .btn.ghost { background: #fff; color: var(--blue); }
   .btn:disabled { opacity: .45; cursor: default; }
@@ -95,8 +125,21 @@
 <body>
 
 <header>
-  <h1>Patch <span>Prototype</span></h1>
-  <p class="sub">Skin photo → dark-spot map → medicine dose map → halftone print file. Same steps as <code>patch_prototype.py</code>, running fully offline in your browser.</p>
+  <div class="head-row">
+    <div>
+      <h1>Patch <span>Prototype</span></h1>
+      <p class="sub">Skin photo → dark-spot map → medicine dose map → halftone print file.<br>
+      Built-in calculation runs offline in your browser — or upload a <code>.py</code> script (top right) to run your own version.</p>
+    </div>
+    <div class="engine">
+      <div class="eng-top"><span>Calculation:</span> <b id="engName">Built-in</b></div>
+      <div class="pydrop" id="pyDrop">
+        <b>Upload .py</b> <small>— click or drop</small>
+        <input type="file" id="pyFile" accept=".py,text/x-python" hidden>
+      </div>
+      <div class="pyinfo" id="pyInfo">Optional. Runs your Python script on the photo, right in the browser.</div>
+    </div>
+  </div>
   <div class="disclaimer"><b>Research prototype only.</b> Not for clinical or consumer use. The dose numbers use a placeholder calibration (about 24.2 µg/cm² ascorbic acid at full toner) and must be replaced by real measurements.</div>
 </header>
 
@@ -199,6 +242,8 @@ const $ = id => document.getElementById(id);
 const CAL_MAX = 0.28 * 1000 * 0.0863;          // placeholder: ~24.16 ug/cm2 AA at 100% coverage
 const MAX_PROC = 700;                           // processing resolution (longest side)
 let srcCanvas = null, srcName = '', lastPrint = null, lastReport = null;
+let srcBytes = null, srcExt = 'png';            // original photo bytes, handed to Python mode
+let mode = 'builtin', pyScript = null;          // pyScript = { name, text }
 
 /* ---------------- colour maps ---------------- */
 const MAGMA = [[0,0,4],[28,16,68],[79,18,123],[129,37,129],[181,54,122],[229,80,100],[251,135,97],[254,194,135],[252,253,191]];
@@ -547,6 +592,7 @@ function render(r) {
   const { w, h, img, sev, dose, doseMax, on, W, H, report } = r;
   const res = $('results'); res.innerHTML = '';
   const wrap = document.createElement('div'); wrap.className = 'fade';
+  wrap.insertAdjacentHTML('beforeend', '<span class="source-tag builtin">Result from: built-in calculation</span>');
 
   const panels = document.createElement('div'); panels.className = 'panels';
   panels.appendChild(panel(1, 'Input photo', mapCanvas(w, h, i => [img[i * 4], img[i * 4 + 1], img[i * 4 + 2]]),
@@ -560,36 +606,46 @@ function render(r) {
     `<p>Black = toner. ${W} × ${H} px, prints at true size.</p>`));
   wrap.appendChild(panels);
 
-  const s = report, stats = [
-    ['Spot area', `${s.active_area_mm2} <small>mm²</small>`],
-    ['Share of photo treated', `${(s.active_fraction_of_image * 100).toFixed(1)} <small>%</small>`],
-    ['Dose (min / avg / max)', `${s.target_dose_ug_cm2.min} / ${s.target_dose_ug_cm2.mean_active} / ${s.target_dose_ug_cm2.max} <small>µg/cm²</small>`],
-    ['Estimated total vitamin C', `${s.estimated_total_AA_ug} <small>µg</small>`],
-    ['Print accuracy error', s.halftone_dose_relative_error === null ? '—' : `${(s.halftone_dose_relative_error * 100).toFixed(1)} <small>%</small>`],
-    ['Normal-skin fit', `${(s.baseline_inlier_fraction * 100).toFixed(0)} <small>% of pixels</small>`],
-    ['Real size', `${s.physical_size_mm[0]} × ${s.physical_size_mm[1]} <small>mm</small>`],
-    ['100% severity =', `ΔL* ${s.severity_full_scale_dL}`]
-  ];
-  const st = document.createElement('div'); st.className = 'stats';
-  st.innerHTML = stats.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
-  wrap.appendChild(st);
+  wrap.appendChild(statsBlock(report));
 
   const btns = document.createElement('div'); btns.className = 'row-btns'; btns.style.marginTop = '16px';
   btns.innerHTML = '<button class="btn" id="dlPrint">Download print file (PNG)</button><button class="btn ghost" id="dlReport">Download report (JSON)</button>';
   wrap.appendChild(btns);
-
-  const wr = document.createElement('div'); wr.className = 'warns';
-  wr.innerHTML = s.warnings.map(x => `<div>${escapeHtml(x)}</div>`).join('');
-  wrap.appendChild(wr);
-
-  const det = document.createElement('details'); det.style.marginTop = '12px';
-  det.innerHTML = `<summary>Full report (same fields as report.json)</summary><pre>${escapeHtml(JSON.stringify(s, null, 2))}</pre>`;
-  wrap.appendChild(det);
+  wrap.appendChild(warnBlock(report));
 
   res.appendChild(wrap);
-  lastPrint = { canvas: pc, dpi: r.p.dpi }; lastReport = s;
+  lastPrint = { canvas: pc, dpi: r.p.dpi }; lastReport = report;
   $('dlPrint').onclick = downloadPrint;
   $('dlReport').onclick = () => saveBlob(new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }), 'report.json');
+}
+
+/* stat cards + warnings + full JSON — shared by built-in and Python results.
+   Fields missing from a script's report.json simply show "—". */
+function statsBlock(s) {
+  const g = (f, d = '—') => { try { const v = f(); return v === undefined || v === null ? d : v; } catch { return d; } };
+  const stats = [
+    ['Spot area', `${g(() => s.active_area_mm2)} <small>mm²</small>`],
+    ['Share of photo treated', `${g(() => (s.active_fraction_of_image * 100).toFixed(1))} <small>%</small>`],
+    ['Dose (min / avg / max)', `${g(() => s.target_dose_ug_cm2.min)} / ${g(() => s.target_dose_ug_cm2.mean_active)} / ${g(() => s.target_dose_ug_cm2.max)} <small>µg/cm²</small>`],
+    ['Estimated total vitamin C', `${g(() => s.estimated_total_AA_ug)} <small>µg</small>`],
+    ['Print accuracy error', g(() => s.halftone_dose_relative_error === null ? null : `${(s.halftone_dose_relative_error * 100).toFixed(1)} <small>%</small>`)],
+    ['Normal-skin fit', `${g(() => (s.baseline_inlier_fraction * 100).toFixed(0))} <small>% of pixels</small>`],
+    ['Real size', `${g(() => s.physical_size_mm[0])} × ${g(() => s.physical_size_mm[1])} <small>mm</small>`],
+    ['100% severity =', `ΔL* ${g(() => s.severity_full_scale_dL)}`]
+  ];
+  const st = document.createElement('div'); st.className = 'stats';
+  st.innerHTML = stats.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  return st;
+}
+function warnBlock(s) {
+  const d = document.createElement('div');
+  const wr = document.createElement('div'); wr.className = 'warns';
+  wr.innerHTML = (Array.isArray(s.warnings) ? s.warnings : []).map(x => `<div>${escapeHtml(x)}</div>`).join('');
+  d.appendChild(wr);
+  const det = document.createElement('details'); det.style.marginTop = '12px';
+  det.innerHTML = `<summary>Full report (same fields as report.json)</summary><pre>${escapeHtml(JSON.stringify(s, null, 2))}</pre>`;
+  d.appendChild(det);
+  return d;
 }
 function escapeHtml(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
 
@@ -614,22 +670,44 @@ function downloadPrint() {
   }, 'image/png');
 }
 
+
 /* ---------------- image input ---------------- */
-function setSource(drawable, sw, sh, name) {
+const PY_MAX = 2000;                            // Python mode: longest side handed to the script
+let srcDrawable = null, srcW = 0, srcH = 0, pyPhoto = null;   // pyPhoto = cached { bytes, name }
+function setSource(drawable, sw, sh, name, bytes, ext) {
   const s = Math.min(1, MAX_PROC / Math.max(sw, sh));
   const c = document.createElement('canvas');
   c.width = Math.max(2, Math.round(sw * s)); c.height = Math.max(2, Math.round(sh * s));
   c.getContext('2d').drawImage(drawable, 0, 0, c.width, c.height);
   srcCanvas = c; srcName = name;
-  $('imgInfo').textContent = `${name} — ${sw}×${sh}px` + (s < 1 ? ` (processed at ${c.width}×${c.height})` : '');
+  srcDrawable = drawable; srcW = sw; srcH = sh; srcBytes = bytes || null; srcExt = ext || 'png'; pyPhoto = null;
+  $('imgInfo').textContent = `${name} — ${sw}×${sh}px`;
   schedule(0);
 }
-function loadFile(f) {
+async function loadFile(f) {
   if (!f || !f.type.startsWith('image/')) { $('status').textContent = 'That file is not an image.'; return; }
+  const bytes = new Uint8Array(await f.arrayBuffer());
+  const ext = (f.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
   const url = URL.createObjectURL(f), im = new Image();
-  im.onload = () => { setSource(im, im.naturalWidth, im.naturalHeight, f.name); URL.revokeObjectURL(url); };
+  im.onload = () => { setSource(im, im.naturalWidth, im.naturalHeight, f.name, bytes, ext); URL.revokeObjectURL(url); };
   im.onerror = () => { $('status').textContent = 'Could not open that image.'; };
   im.src = url;
+}
+/* The photo given to the Python script: the original file when it is small enough,
+   otherwise a PNG scaled down to PY_MAX on the longest side (keeps Python runs quick). */
+async function photoForPython() {
+  if (pyPhoto) return pyPhoto;
+  if (srcBytes && Math.max(srcW, srcH) <= PY_MAX) {
+    pyPhoto = { bytes: srcBytes, name: 'input.' + srcExt, note: '' };
+  } else {
+    const s = Math.min(1, PY_MAX / Math.max(srcW, srcH)), c = document.createElement('canvas');
+    c.width = Math.round(srcW * s); c.height = Math.round(srcH * s);
+    c.getContext('2d').drawImage(srcDrawable, 0, 0, c.width, c.height);
+    const blob = await new Promise(r => c.toBlob(r, 'image/png'));
+    pyPhoto = { bytes: new Uint8Array(await blob.arrayBuffer()), name: 'input.png',
+                note: s < 1 ? `Photo scaled to ${c.width}×${c.height}px for the script.` : '' };
+  }
+  return pyPhoto;
 }
 function makeSample() {
   const w = 600, h = 450, c = document.createElement('canvas'); c.width = w; c.height = h;
@@ -650,8 +728,188 @@ function makeSample() {
     id.data[i] = r + nz; id.data[i + 1] = g + nz; id.data[i + 2] = b + nz; id.data[i + 3] = 255;
   }
   ctx.putImageData(id, 0, 0);
-  setSource(c, w, h, 'sample_skin (synthetic)');
+  setSource(c, w, h, 'sample_skin (synthetic)', null, 'png');
 }
+
+/* ---------------- Python mode (Pyodide, self-hosted in ./pyodide/) ---------------- */
+const PY_INDEX = new URL('pyodide/', location.href).href;
+const PY_PACKAGES = ['numpy', 'scipy', 'scikit-image', 'pillow', 'matplotlib'];
+let pyodideReady = null, pyRunning = false, pyRerun = false, pyUrls = [];
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script'); s.src = src;
+    s.onload = ok; s.onerror = () => fail(new Error('Could not load ' + src)); document.head.appendChild(s);
+  });
+}
+function getPyodide() {
+  if (!pyodideReady) {
+    pyodideReady = (async () => {
+      if (location.protocol === 'file:')
+        throw new Error('Python mode needs the online page (fanfloyd1977.github.io/patch-prototype). A page opened as a local file cannot load the Python tool.');
+      setStatus('Loading the Python tool (first time only, about 50 MB)…');
+      await loadScript(PY_INDEX + 'pyodide.js');
+      const py = await loadPyodide({ indexURL: PY_INDEX });
+      setStatus('Loading numpy, scipy, scikit-image, pillow, matplotlib…');
+      await py.loadPackage(PY_PACKAGES);
+      return py;
+    })();
+    pyodideReady.catch(() => { pyodideReady = null; });   // allow a retry after a failure
+  }
+  return pyodideReady;
+}
+
+/* Page settings → command-line options. An option is only passed when the uploaded
+   script mentions it, so a script that renamed or dropped an option still runs. */
+function pyArgs(p, text, photoPath) {
+  const a = [photoPath, '--out', '/work/output'];
+  const opt = (flag, val) => { if (text.includes(`"${flag}"`) || text.includes(`'${flag}'`)) a.push(flag, String(val)); };
+  const flag = (f, on) => { if (on && (text.includes(`"${f}"`) || text.includes(`'${f}'`))) a.push(f); };
+  opt('--width-mm', p.widthMm); opt('--dpi', p.dpi); opt('--dose-min', p.doseMin); opt('--dose-max', p.doseMax);
+  opt('--threshold', p.threshold); opt('--full-scale-dl', p.fullDl); opt('--smooth-mm', p.smoothMm);
+  opt('--border-mm', p.borderMm); opt('--min-area-mm2', p.minArea); opt('--screen', p.screen);
+  opt('--cell', p.cell); opt('--margin-mm', p.marginMm);
+  flag('--auto-scale', p.autoScale); flag('--exclude-erythema', p.exclEry); flag('--keep-largest', p.keepLargest);
+  flag('--mirror', p.mirror); flag('--no-marks', !p.marks);
+  return a;
+}
+
+const PY_RUNNER = `
+import sys, io, os, runpy, shutil, traceback
+import matplotlib
+matplotlib.use("Agg")
+shutil.rmtree("/work/output", ignore_errors=True)
+os.chdir("/work")
+sys.argv = ["script.py"] + list(ARGS)
+_out, _err = io.StringIO(), io.StringIO()
+_old = (sys.stdout, sys.stderr)
+sys.stdout, sys.stderr = _out, _err
+_status = "ok"
+try:
+    runpy.run_path("/work/script.py", run_name="__main__")
+except SystemExit as e:
+    if e.code not in (None, 0):
+        _status = "The script stopped with exit code %s" % (e.code,)
+except BaseException:
+    _status = "The script raised an error"
+    traceback.print_exc()
+finally:
+    sys.stdout, sys.stderr = _old
+files = sorted(os.listdir("/work/output")) if os.path.isdir("/work/output") else []
+[_status, _out.getvalue(), _err.getvalue(), files]
+`;
+
+async function runPython() {
+  if (pyRunning) { pyRerun = true; return; }
+  pyRunning = true;
+  const t0 = performance.now();
+  try {
+    const py = await getPyodide();
+    const p = readParams(), photo = await photoForPython();
+    setStatus(`Running ${pyScript.name}…`);
+    await new Promise(r => setTimeout(r, 30));                  // let the status paint before Python blocks
+    py.FS.mkdirTree('/work');
+    for (const f of py.FS.readdir('/work')) if (/^input\./.test(f)) py.FS.unlink('/work/' + f);
+    py.FS.writeFile('/work/' + photo.name, photo.bytes);
+    py.FS.writeFile('/work/script.py', pyScript.text);
+    const args = pyArgs(p, pyScript.text, photo.name);
+    py.globals.set('ARGS', py.toPy(args));
+    const res = await py.runPythonAsync(PY_RUNNER);
+    const [status, out, err, files] = res.toJs(); res.destroy();
+    const secs = ((performance.now() - t0) / 1000).toFixed(1);
+    if (status !== 'ok' || !files.length) {
+      showPyError(status !== 'ok' ? status : 'The script finished but saved no files in the output folder.', err || out, args);
+      setStatus(`Your script did not produce a result (${secs} s).`);
+    } else {
+      renderPython(py, files, out, err, args, photo.note);
+      setStatus(`Done in ${secs} s with ${pyScript.name}. Change any setting to re-run.`);
+    }
+  } catch (e) {
+    showPyError(e.message, '', null);
+    setStatus('Python mode could not start.');
+    console.error(e);
+  } finally {
+    pyRunning = false;
+    if (pyRerun) { pyRerun = false; if (mode === 'py') runPython(); }
+  }
+}
+
+function backBtnHtml() { return '<button class="btn ghost" onclick="useBuiltin()">↩ Back to built-in</button>'; }
+function showPyError(msg, detail, args) {
+  const res = $('results');
+  res.innerHTML = `<div class="fade"><span class="source-tag py">Result from: ${escapeHtml(pyScript.name)} (uploaded)</span>
+    <div class="errbox"><b>Your script could not finish.</b> ${escapeHtml(msg)}
+    ${detail ? `<pre>${escapeHtml(detail.trim().split('\n').slice(-40).join('\n'))}</pre>` : ''}
+    ${args ? `<div style="font-size:12px;margin-bottom:8px">Ran as: <code>python ${escapeHtml(pyScript.name)} ${escapeHtml(args.join(' '))}</code></div>` : ''}
+    ${backBtnHtml()}</div></div>`;
+  updateEngineBox(true);
+}
+
+function renderPython(py, files, out, err, args, note) {
+  pyUrls.forEach(u => URL.revokeObjectURL(u)); pyUrls = [];
+  const mime = f => /\.png$/i.test(f) ? 'image/png' : /\.jpe?g$/i.test(f) ? 'image/jpeg' : /\.pdf$/i.test(f) ? 'application/pdf'
+                  : /\.json$/i.test(f) ? 'application/json' : 'application/octet-stream';
+  const blobs = {};
+  for (const f of files) {
+    let st; try { st = py.FS.stat('/work/output/' + f); } catch { continue; }
+    if (py.FS.isDir(st.mode)) continue;
+    const u = URL.createObjectURL(new Blob([py.FS.readFile('/work/output/' + f)], { type: mime(f) }));
+    pyUrls.push(u); blobs[f] = u;
+  }
+  let report = null;
+  if (files.includes('report.json')) {
+    try { report = JSON.parse(py.FS.readFile('/work/output/report.json', { encoding: 'utf8' })); } catch { report = null; }
+  }
+
+  const res = $('results'); res.innerHTML = '';
+  const wrap = document.createElement('div'); wrap.className = 'fade pyresult';
+  wrap.insertAdjacentHTML('beforeend', `<span class="source-tag py">Result from: ${escapeHtml(pyScript.name)} (uploaded)</span>`);
+  if (note) wrap.insertAdjacentHTML('beforeend', `<p class="status" style="margin:0 0 8px">${escapeHtml(note)}</p>`);
+  if (blobs['preview.png']) wrap.insertAdjacentHTML('beforeend', `<img class="preview" src="${blobs['preview.png']}" alt="Preview from the script">`);
+
+  const imgs = Object.keys(blobs).filter(f => /\.(png|jpe?g)$/i.test(f) && f !== 'preview.png');
+  if (imgs.length) {
+    const g = document.createElement('div'); g.className = 'outs';
+    g.innerHTML = imgs.map(f => `<div class="panel"><h3>${escapeHtml(f)}</h3><a href="${blobs[f]}" target="_blank"><img src="${blobs[f]}" alt="${escapeHtml(f)}"></a></div>`).join('');
+    wrap.appendChild(g);
+  }
+  if (report) wrap.appendChild(statsBlock(report));
+
+  const btns = document.createElement('div'); btns.className = 'row-btns'; btns.style.marginTop = '16px';
+  btns.innerHTML = Object.keys(blobs).map(f => `<a class="btn ${f.startsWith('print_file') ? '' : 'ghost'}" href="${blobs[f]}" download="${escapeHtml(f)}">⬇ ${escapeHtml(f)}</a>`).join('');
+  wrap.appendChild(btns);
+  if (report) wrap.appendChild(warnBlock(report));
+
+  const log = (out + (err ? '\n--- messages ---\n' + err : '')).trim();
+  const det = document.createElement('details'); det.style.marginTop = '12px';
+  det.innerHTML = `<summary>Script output &amp; how it was run</summary>
+    <pre>python ${escapeHtml(pyScript.name)} ${escapeHtml(args.join(' '))}\n\n${escapeHtml(log.slice(-20000) || '(no printed output)')}</pre>`;
+  wrap.appendChild(det);
+  res.appendChild(wrap);
+  updateEngineBox(false);
+}
+
+function updateEngineBox(failed) {
+  const name = $('engName');
+  if (mode === 'py') {
+    name.textContent = 'Your .py'; name.className = 'py';
+    $('pyInfo').innerHTML = `Using <b>${escapeHtml(pyScript.name)}</b>${failed ? ' — <span class="err">failed</span>' : ''}<br>${backBtnHtml()}`;
+  } else {
+    name.textContent = 'Built-in'; name.className = '';
+    $('pyInfo').innerHTML = pyScript
+      ? `Last uploaded: <b>${escapeHtml(pyScript.name)}</b><br><button class="btn lilac" onclick="usePython()">▶ Use it again</button>`
+      : 'Optional. Runs your Python script on the photo, right in the browser.';
+  }
+}
+function useBuiltin() { mode = 'builtin'; updateEngineBox(false); schedule(0); }
+function usePython() { if (!pyScript) return; mode = 'py'; updateEngineBox(false); schedule(0); }
+async function loadPyFile(f) {
+  if (!f) return;
+  if (!/\.py$/i.test(f.name)) { $('pyInfo').innerHTML = '<span class="err">Please choose a .py file.</span>'; return; }
+  pyScript = { name: f.name, text: await f.text() };
+  usePython();
+}
+function setStatus(t) { $('status').textContent = t; }
 
 /* ---------------- wiring ---------------- */
 let timer = null;
@@ -659,13 +917,14 @@ function schedule(delay = 250) {
   clearTimeout(timer);
   timer = setTimeout(() => {
     if (!srcCanvas) return;
-    $('status').textContent = 'Working…';
+    if (mode === 'py') { runPython(); return; }
+    setStatus('Working…');
     setTimeout(() => {
       const t0 = performance.now();
-      try { run(); $('status').textContent = `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s. Change any setting to re-run.`; }
-      catch (e) { $('status').textContent = 'Error: ' + e.message; console.error(e); }
+      try { run(); setStatus(`Done in ${((performance.now() - t0) / 1000).toFixed(1)} s. Change any setting to re-run.`); }
+      catch (e) { setStatus('Error: ' + e.message); console.error(e); }
     }, 20);
-  }, delay);
+  }, mode === 'py' ? Math.max(delay, 500) : delay);
 }
 const drop = $('drop');
 drop.onclick = () => $('file').click();
@@ -673,6 +932,12 @@ $('file').onchange = e => loadFile(e.target.files[0]);
 drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
 drop.ondragleave = () => drop.classList.remove('over');
 drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); loadFile(e.dataTransfer.files[0]); };
+const pyDrop = $('pyDrop');
+pyDrop.onclick = () => $('pyFile').click();
+$('pyFile').onchange = e => { loadPyFile(e.target.files[0]); e.target.value = ''; };   // same file can be re-uploaded
+pyDrop.ondragover = e => { e.preventDefault(); pyDrop.classList.add('over'); };
+pyDrop.ondragleave = () => pyDrop.classList.remove('over');
+pyDrop.ondrop = e => { e.preventDefault(); pyDrop.classList.remove('over'); loadPyFile(e.dataTransfer.files[0]); };
 $('sampleBtn').onclick = makeSample;
 for (const [id, out, fmt] of [['threshold', 'thresholdV', v => (+v).toFixed(2)], ['fullDl', 'fullDlV', v => v], ['smooth', 'smoothV', v => (+v).toFixed(2)]])
   $(id).addEventListener('input', () => { $(out).textContent = fmt($(id).value); });
