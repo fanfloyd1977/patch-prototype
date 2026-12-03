@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Patch Prototype — Skin to Print File</title>
+<style>
+  :root {
+    --bg: #f6f7f4;
+    --card: #ffffff;
+    --ink: #2c3a47;
+    --muted: #6b7782;
+    --line: #e2e6e3;
+    --blue: #5b7fa6;   /* Monet water-lily blue */
+    --green: #7fa38a;  /* garden green */
+    --lilac: #a58fbf;  /* wisteria */
+    --warn: #b86000;
+    --red: #c00;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font-family: "Segoe UI", system-ui, -apple-system, sans-serif; font-size: 14px;
+  }
+  header {
+    padding: 22px 28px 14px;
+    background: linear-gradient(120deg, #eef3f8 0%, #f1f5ef 55%, #f4f0f8 100%);
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { font-family: Georgia, "Times New Roman", serif; font-weight: normal; font-size: 28px; margin: 0 0 4px; }
+  h1 span { color: var(--blue); }
+  .sub { color: var(--muted); margin: 0; }
+  .disclaimer {
+    margin: 12px 0 0; padding: 8px 12px; border-left: 3px solid var(--warn);
+    background: #fff8ef; color: #7a4a10; font-size: 13px; border-radius: 4px;
+  }
+  main { display: grid; grid-template-columns: 300px 1fr; gap: 20px; padding: 20px 28px 40px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 16px; }
+  aside .card + .card { margin-top: 14px; }
+  h2 { font-family: Georgia, serif; font-weight: normal; font-size: 17px; margin: 0 0 10px; color: var(--blue); }
+  .drop {
+    border: 2px dashed #c4d0dc; border-radius: 10px; padding: 18px 10px; text-align: center;
+    color: var(--muted); cursor: pointer; transition: background .15s, border-color .15s;
+  }
+  .drop:hover, .drop.over { background: #eef3f8; border-color: var(--blue); }
+  .drop b { color: var(--ink); }
+  .btn {
+    display: inline-block; border: 1px solid var(--blue); background: var(--blue); color: #fff;
+    padding: 7px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; font-family: inherit;
+  }
+  .btn.ghost { background: #fff; color: var(--blue); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .row-btns { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .field { margin-bottom: 10px; }
+  .field label { display: flex; justify-content: space-between; font-size: 13px; }
+  .field label em { font-style: normal; color: var(--blue); font-weight: 600; }
+  .field small { display: block; color: var(--muted); font-size: 11.5px; margin-top: 2px; }
+  .field input[type=number], .field select {
+    width: 100%; padding: 5px 7px; border: 1px solid var(--line); border-radius: 5px;
+    font: inherit; margin-top: 3px; background: #fff;
+  }
+  .field input[type=range] { width: 100%; accent-color: var(--blue); }
+  .check { display: flex; gap: 7px; align-items: flex-start; margin-bottom: 8px; font-size: 13px; }
+  .check input { accent-color: var(--blue); margin-top: 3px; }
+  .check small { display: block; color: var(--muted); font-size: 11.5px; }
+  .status { font-size: 13px; color: var(--muted); margin: 0 0 12px; min-height: 18px; }
+  .panels { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  @media (max-width: 1250px) { .panels { grid-template-columns: repeat(2, 1fr); } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; }
+  .panel h3 { font-size: 13px; margin: 0 0 8px; font-weight: 600; }
+  .panel h3 i { font-style: normal; color: var(--lilac); margin-right: 4px; }
+  .panel canvas { width: 100%; height: auto; display: block; border-radius: 4px; background: #f0f0f0; }
+  .panel .legend { height: 8px; border-radius: 4px; margin-top: 6px; }
+  .panel .legend-lbl { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); }
+  .panel p { font-size: 11.5px; color: var(--muted); margin: 6px 0 0; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 16px; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  .stat .k { font-size: 11.5px; color: var(--muted); }
+  .stat .v { font-family: Georgia, serif; font-size: 20px; margin-top: 2px; }
+  .stat .v small { font-family: "Segoe UI", sans-serif; font-size: 12px; color: var(--muted); }
+  .warns { margin-top: 16px; }
+  .warns div {
+    padding: 7px 11px; border-radius: 6px; background: #fff8ef; border-left: 3px solid var(--warn);
+    color: #7a4a10; font-size: 12.5px; margin-bottom: 6px;
+  }
+  .empty { text-align: center; color: var(--muted); padding: 60px 20px; }
+  .empty div { font-family: Georgia, serif; font-size: 20px; color: var(--ink); margin-bottom: 6px; }
+  .fade { opacity: 0; animation: fadeIn .35s ease forwards; }
+  @keyframes fadeIn { to { opacity: 1; } }
+  details summary { cursor: pointer; color: var(--blue); font-size: 13px; margin-bottom: 8px; }
+  pre { background: #f4f6f8; border-radius: 6px; padding: 10px; font-size: 11.5px; overflow: auto; max-height: 340px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Patch <span>Prototype</span></h1>
+  <p class="sub">Skin photo → dark-spot map → medicine dose map → halftone print file. Same steps as <code>patch_prototype.py</code>, running fully offline in your browser.</p>
+  <div class="disclaimer"><b>Research prototype only.</b> Not for clinical or consumer use. The dose numbers use a placeholder calibration (about 24.2 µg/cm² ascorbic acid at full toner) and must be replaced by real measurements.</div>
+</header>
+
+<main>
+  <aside>
+    <div class="card">
+      <h2>1. Photo</h2>
+      <div class="drop" id="drop">
+        <b>Click to choose a photo</b><br>or drag &amp; drop it here
+        <input type="file" id="file" accept="image/*" hidden>
+      </div>
+      <div class="row-btns">
+        <button class="btn ghost" id="sampleBtn">Try a sample image</button>
+      </div>
+      <p class="status" id="imgInfo" style="margin:8px 0 0"></p>
+      <small style="color:var(--muted);font-size:11.5px">Your photo never leaves this computer.</small>
+    </div>
+
+    <div class="card">
+      <h2>2. Settings</h2>
+      <div class="field">
+        <label>Real width of photo area (mm)</label>
+        <input type="number" id="widthMm" value="30" min="1" step="1">
+        <small>How wide the skin area in the photo is in real life. Sets the scale.</small>
+      </div>
+      <div class="field">
+        <label>Spot threshold <em id="thresholdV">0.15</em></label>
+        <input type="range" id="threshold" min="0" max="0.9" step="0.01" value="0.15">
+        <small>Spots lighter than this get no medicine.</small>
+      </div>
+      <div class="field">
+        <label>Dose min (µg/cm²)</label>
+        <input type="number" id="doseMin" value="3" min="0" step="0.5">
+      </div>
+      <div class="field">
+        <label>Dose max (µg/cm²)</label>
+        <input type="number" id="doseMax" value="24.16" min="0" step="0.5">
+        <small>Capped at the calibration maximum (24.16).</small>
+      </div>
+      <div class="field">
+        <label>Full-scale darkness (ΔL*) <em id="fullDlV">20</em></label>
+        <input type="range" id="fullDl" min="5" max="50" step="1" value="20">
+        <small>How much darker than normal skin counts as "100% severe".</small>
+      </div>
+      <label class="check"><input type="checkbox" id="autoScale"><span>Auto scale<small>Use this photo's darkest 2% as 100% instead.</small></span></label>
+      <div class="field">
+        <label>Smoothing (mm) <em id="smoothV">0.4</em></label>
+        <input type="range" id="smooth" min="0" max="2" step="0.05" value="0.4">
+        <small>Blurs away pores and hairs.</small>
+      </div>
+      <div class="field">
+        <label>Ignore border (mm)</label>
+        <input type="number" id="borderMm" value="0" min="0" step="0.5">
+      </div>
+      <div class="field">
+        <label>Remove spots smaller than (mm²)</label>
+        <input type="number" id="minArea" value="2" min="0" step="0.5">
+      </div>
+      <label class="check"><input type="checkbox" id="exclEry"><span>Exclude redness<small>Skip areas that are red but not dark (likely irritation).</small></span></label>
+      <label class="check"><input type="checkbox" id="keepLargest"><span>Keep largest spot only</span></label>
+
+      <details>
+        <summary>Printer settings</summary>
+        <div class="field">
+          <label>Printer DPI</label>
+          <input type="number" id="dpi" value="600" min="150" max="1200" step="50">
+        </div>
+        <div class="field">
+          <label>Dot pattern</label>
+          <select id="screen">
+            <option value="clustered">Clustered dots (best for laser)</option>
+            <option value="bayer">Bayer grid</option>
+            <option value="floyd">Floyd–Steinberg diffusion</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Dot cell size (printer px)</label>
+          <select id="cell"><option>4</option><option selected>8</option><option>16</option></select>
+        </div>
+        <div class="field">
+          <label>Margin (mm)</label>
+          <input type="number" id="marginMm" value="4" min="0" step="0.5">
+        </div>
+        <label class="check"><input type="checkbox" id="marks" checked><span>Registration marks</span></label>
+        <label class="check"><input type="checkbox" id="mirror"><span>Mirror horizontally</span></label>
+      </details>
+    </div>
+  </aside>
+
+  <section>
+    <p class="status" id="status"></p>
+    <div id="results">
+      <div class="card empty"><div>Loading sample…</div>Showing a sample image. Choose your own skin photo on the left anytime.</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const CAL_MAX = 0.28 * 1000 * 0.0863;          // placeholder: ~24.16 ug/cm2 AA at 100% coverage
+const MAX_PROC = 700;                           // processing resolution (longest side)
+let srcCanvas = null, srcName = '', lastPrint = null, lastReport = null;
+
+/* ---------------- colour maps ---------------- */
+const MAGMA = [[0,0,4],[28,16,68],[79,18,123],[129,37,129],[181,54,122],[229,80,100],[251,135,97],[254,194,135],[252,253,191]];
+const VIRIDIS = [[68,1,84],[72,40,120],[62,74,137],[49,104,142],[38,130,142],[31,158,137],[53,183,121],[109,205,89],[180,222,44],[253,231,37]];
+function cmap(stops, t) {
+  t = Math.min(1, Math.max(0, t)) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(t)), f = t - i, a = stops[i], b = stops[i + 1];
+  return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
+}
+function cssGradient(stops) {
+  return 'linear-gradient(90deg,' + stops.map((s, i) => `rgb(${s})` + ` ${(i / (stops.length - 1) * 100).toFixed(0)}%`).join(',') + ')';
+}
+
+/* ---------------- sRGB -> CIELAB (D65, same as skimage) ---------------- */
+function lin(c) { return c > 0.04045 ? Math.pow((c + 0.055) / 1.055, 2.4) : c / 12.92; }
+function fLab(t) { return t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116; }
+function toLab(img, n) {
+  const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    const r = lin(img[i * 4] / 255), g = lin(img[i * 4 + 1] / 255), b = lin(img[i * 4 + 2] / 255);
+    const x = (0.412453 * r + 0.357580 * g + 0.180423 * b) / 0.95047;
+    const y = 0.212671 * r + 0.715160 * g + 0.072169 * b;
+    const z = (0.019334 * r + 0.119193 * g + 0.950227 * b) / 1.08883;
+    const fx = fLab(x), fy = fLab(y), fz = fLab(z);
+    L[i] = y > 0.008856 ? 116 * fy - 16 : 903.3 * y;
+    A[i] = 500 * (fx - fy); B[i] = 200 * (fy - fz);
+  }
+  return [L, A, B];
+}
+
+/* ---------------- separable gaussian blur (reflect edges) ---------------- */
+function gaussBlur(src, w, h, sigma) {
+  if (sigma < 0.3) return Float32Array.from(src);
+  const r = Math.ceil(sigma * 4), k = new Float32Array(2 * r + 1);
+  let s = 0;
+  for (let i = -r; i <= r; i++) { k[i + r] = Math.exp(-(i * i) / (2 * sigma * sigma)); s += k[i + r]; }
+  for (let i = 0; i < k.length; i++) k[i] /= s;
+  const refl = (i, n) => { while (i < 0 || i >= n) i = i < 0 ? -i - 1 : 2 * n - i - 1; return i; };
+  const tmp = new Float32Array(w * h), out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = y * w;
+    for (let x = 0; x < w; x++) {
+      let acc = 0;
+      for (let j = -r; j <= r; j++) acc += src[row + refl(x + j, w)] * k[j + r];
+      tmp[row + x] = acc;
+    }
+  }
+  for (let x = 0; x < w; x++) {
+    for (let y = 0; y < h; y++) {
+      let acc = 0;
+      for (let j = -r; j <= r; j++) acc += tmp[refl(y + j, h) * w + x] * k[j + r];
+      out[y * w + x] = acc;
+    }
+  }
+  return out;
+}
+
+/* ---------------- small least squares (6 terms) ---------------- */
+const terms = (x, y) => [1, x, y, x * y, x * x, y * y];
+function lstsq(rows, vals, use) {
+  const M = Array.from({ length: 6 }, () => new Float64Array(7));
+  for (let i = 0; i < rows.length; i++) {
+    if (!use[i]) continue;
+    const t = rows[i], v = vals[i];
+    for (let a = 0; a < 6; a++) { for (let b = 0; b < 6; b++) M[a][b] += t[a] * t[b]; M[a][6] += t[a] * v; }
+  }
+  for (let c = 0; c < 6; c++) {              // gaussian elimination, partial pivot
+    let p = c;
+    for (let r = c + 1; r < 6; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
+    [M[c], M[p]] = [M[p], M[c]];
+    const d = M[c][c] || 1e-12;
+    for (let r = 0; r < 6; r++) if (r !== c) {
+      const f = M[r][c] / d;
+      for (let k = c; k < 7; k++) M[r][k] -= f * M[c][k];
+    }
+  }
+  return M.map((row, i) => row[6] / (row[i] || 1e-12));
+}
+function median(arr) {
+  const a = Float64Array.from(arr).sort(), n = a.length;
+  return n ? (n % 2 ? a[(n - 1) / 2] : (a[n / 2 - 1] + a[n / 2]) / 2) : 0;
+}
+
+function fitBaseline(chs, valid, w, h) {
+  const stride = Math.max(1, Math.floor(Math.sqrt(w * h / 40000)));
+  const rows = [], idx = [];
+  for (let y = 0; y < h; y += stride) for (let x = 0; x < w; x += stride) {
+    rows.push(terms(x / (w - 1) * 2 - 1, y / (h - 1) * 2 - 1)); idx.push(y * w + x);
+  }
+  const vs = idx.map(i => valid[i]), Ls = idx.map(i => chs[0][i]);
+  let inl = vs.slice();
+  const count = a => a.reduce((s, v) => s + (v ? 1 : 0), 0);
+  if (count(inl) < 50) throw new Error('Too few usable pixels to estimate normal skin. Check the border setting.');
+  for (let it = 0; it < 6; it++) {
+    const c = lstsq(rows, Ls, inl);
+    const res = rows.map((t, i) => Ls[i] - t.reduce((s, v, k) => s + v * c[k], 0));
+    const inRes = res.filter((_, i) => inl[i]);
+    const med = median(inRes);
+    const sigma = 1.4826 * median(inRes.map(v => Math.abs(v - med))) + 1e-6;
+    const nin = vs.map((v, i) => v && Math.abs(res[i] - med) < 2.5 * sigma);
+    if (count(nin) < 50) break;
+    inl = nin;
+  }
+  const base = chs.map(ch => {
+    const c = lstsq(rows, idx.map(i => ch[i]), inl), out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++) {
+      const yn = y / (h - 1) * 2 - 1;
+      for (let x = 0; x < w; x++) {
+        const t = terms(x / (w - 1) * 2 - 1, yn);
+        out[y * w + x] = c[0] * t[0] + c[1] * t[1] + c[2] * t[2] + c[3] * t[3] + c[4] * t[4] + c[5] * t[5];
+      }
+    }
+    return out;
+  });
+  return { base, inlierFrac: count(inl) / Math.max(count(vs), 1) };
+}
+
+/* ---------------- connected components (4-neighbour, like scipy default) ---------------- */
+function cleanComponents(sev, active, w, h, mmpp, minArea, keepLargest) {
+  const lab = new Int32Array(w * h), stack = new Int32Array(w * h), comps = [];
+  let n = 0;
+  for (let s = 0; s < w * h; s++) {
+    if (!active[s] || lab[s]) continue;
+    n++; let top = 0, area = 0, mass = 0; stack[top++] = s; lab[s] = n;
+    while (top) {
+      const p = stack[--top]; area++; mass += sev[p];
+      const x = p % w, y = (p - x) / w;
+      const nb = [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, y > 0 ? p - w : -1, y < h - 1 ? p + w : -1];
+      for (const q of nb) if (q >= 0 && active[q] && !lab[q]) { lab[q] = n; stack[top++] = q; }
+    }
+    comps.push({ id: n, areaMm2: area * mmpp * mmpp, mass });
+  }
+  const keep = new Uint8Array(n + 1);
+  const big = comps.filter(c => c.areaMm2 >= minArea);
+  if (keepLargest && big.length) keep[big.reduce((a, b) => b.mass > a.mass ? b : a).id] = 1;
+  else big.forEach(c => keep[c.id] = 1);
+  const out = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) out[i] = lab[i] && keep[lab[i]] ? 1 : 0;
+  return out;
+}
+
+/* ---------------- halftone ---------------- */
+function clusteredTile(n) {
+  const c = (n - 1) / 2, cells = [];
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++)
+    cells.push({ i: y * n + x, s: Math.cos(2 * Math.PI * (x - c) / n) + Math.cos(2 * Math.PI * (y - c) / n) + 1e-6 * ((x * 7 + y * 13) % n) });
+  cells.sort((a, b) => b.s - a.s);
+  const t = new Float32Array(n * n);
+  cells.forEach((c, rank) => t[c.i] = (rank + 0.5) / (n * n));
+  return t;
+}
+function bayerTile(n) {
+  let m = [[0]];
+  while (m.length < n) {
+    const s = m.length, nm = Array.from({ length: 2 * s }, () => new Array(2 * s));
+    for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+      const v = 4 * m[y][x];
+      nm[y][x] = v; nm[y][x + s] = v + 2; nm[y + s][x] = v + 3; nm[y + s][x + s] = v + 1;
+    }
+    m = nm;
+  }
+  const t = new Float32Array(n * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) t[y * n + x] = (m[y][x] + 0.5) / (n * n);
+  return t;
+}
+function halftone(cov, W, H, screen, cell) {
+  const on = new Uint8Array(W * H);
+  if (screen === 'floyd') {
+    const a = Float32Array.from(cov);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = y * W + x, old = a[i], nw = old >= 0.5 ? 1 : 0, e = old - nw;
+      on[i] = nw;
+      if (x + 1 < W) a[i + 1] += e * 7 / 16;
+      if (y + 1 < H) {
+        if (x > 0) a[i + W - 1] += e * 3 / 16;
+        a[i + W] += e * 5 / 16;
+        if (x + 1 < W) a[i + W + 1] += e / 16;
+      }
+    }
+    return on;
+  }
+  const t = screen === 'bayer' ? bayerTile(cell) : clusteredTile(cell);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++)
+    on[y * W + x] = cov[y * W + x] > t[(y % cell) * cell + (x % cell)] ? 1 : 0;
+  return on;
+}
+function addMarks(on, W, H, margin, dpi) {
+  const arm = Math.round(1.5 / 25.4 * dpi), th = Math.max(1, Math.round(0.15 / 25.4 * dpi)), c = Math.floor(margin / 2);
+  const set = (y0, y1, x0, x1) => {
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) on[y * W + x] = 1;
+  };
+  for (const [cy, cx] of [[c, c], [c, W - 1 - c], [H - 1 - c, c], [H - 1 - c, W - 1 - c]]) {
+    set(cy - (th >> 1), cy + (th >> 1) + 1, cx - arm, cx + arm + 1);
+    set(cy - arm, cy + arm + 1, cx - (th >> 1), cx + (th >> 1) + 1);
+  }
+}
+
+/* ---------------- bilinear resample ---------------- */
+function resample(src, w, h, W, H) {
+  const out = new Float32Array(W * H);
+  for (let Y = 0; Y < H; Y++) {
+    const sy = Math.min(h - 1, Math.max(0, (Y + 0.5) * h / H - 0.5)), y0 = Math.floor(sy), y1 = Math.min(h - 1, y0 + 1), fy = sy - y0;
+    for (let X = 0; X < W; X++) {
+      const sx = Math.min(w - 1, Math.max(0, (X + 0.5) * w / W - 0.5)), x0 = Math.floor(sx), x1 = Math.min(w - 1, x0 + 1), fx = sx - x0;
+      out[Y * W + X] = (src[y0 * w + x0] * (1 - fx) + src[y0 * w + x1] * fx) * (1 - fy) +
+                       (src[y1 * w + x0] * (1 - fx) + src[y1 * w + x1] * fx) * fy;
+    }
+  }
+  return out;
+}
+
+/* ---------------- main pipeline ---------------- */
+function readParams() {
+  const num = (id, d) => { const v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+  return {
+    widthMm: Math.max(1, num('widthMm', 30)), threshold: num('threshold', 0.15),
+    doseMin: Math.max(0, num('doseMin', 3)), doseMax: Math.max(0, num('doseMax', CAL_MAX)),
+    fullDl: num('fullDl', 20), autoScale: $('autoScale').checked, smoothMm: num('smooth', 0.4),
+    borderMm: Math.max(0, num('borderMm', 0)), minArea: Math.max(0, num('minArea', 2)),
+    exclEry: $('exclEry').checked, eryDa: 6, keepLargest: $('keepLargest').checked,
+    dpi: Math.min(1200, Math.max(150, Math.round(num('dpi', 600)))), screen: $('screen').value,
+    cell: parseInt($('cell').value, 10), marginMm: Math.max(0, num('marginMm', 4)),
+    marks: $('marks').checked, mirror: $('mirror').checked
+  };
+}
+
+function run() {
+  if (!srcCanvas) return;
+  const p = readParams(), warnings = [];
+  const w = srcCanvas.width, h = srcCanvas.height, n = w * h;
+  const img = srcCanvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const mmpp = p.widthMm / w, heightMm = h * mmpp;
+  warnings.push(`Pixel scale assumed from width = ${p.widthMm} mm (${mmpp.toFixed(4)} mm/px). Use the real value from your camera setup.`);
+
+  // 1. Lab + mask
+  const lab = toLab(img, n);
+  const valid = new Uint8Array(n), b = p.borderMm > 0 ? Math.round(p.borderMm / mmpp) : 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, L = lab[0][i];
+    valid[i] = (x >= b && x < w - b && y >= b && y < h - b && L > 12 && L < 97) ? 1 : 0;
+  }
+
+  // 2. smooth + baseline
+  const sig = Math.max(0.5, p.smoothMm / mmpp);
+  const labS = lab.map(ch => gaussBlur(ch, w, h, sig));
+  const { base, inlierFrac } = fitBaseline(labS, valid, w, h);
+  if (inlierFrac < 0.4) warnings.push('Less than 40% of the photo looks like normal skin, so the baseline may be unreliable. Include more clear skin around the spot.');
+
+  // 3. severity
+  const raw = new Float32Array(n), ery = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const dL = base[0][i] - labS[0][i], da = labS[1][i] - base[1][i];
+    raw[i] = Math.max(0, dL);
+    if (p.exclEry && da > p.eryDa && dL < 0.5 * p.fullDl) { raw[i] = 0; ery[i] = 1; }
+    if (!valid[i]) raw[i] = 0;
+  }
+  let scale = p.fullDl;
+  if (p.autoScale) {
+    const vv = []; for (let i = 0; i < n; i++) if (valid[i]) vv.push(raw[i]);
+    vv.sort((a, b) => a - b);
+    scale = Math.max(vv.length ? vv[Math.floor(0.98 * (vv.length - 1))] : 0, 5);
+  }
+  const sev = new Float32Array(n);
+  for (let i = 0; i < n; i++) sev[i] = Math.min(1, Math.max(0, raw[i] / scale));
+
+  // 4. dose
+  warnings.push(`PLACEHOLDER calibration in use (linear, ${CAL_MAX.toFixed(1)} µg/cm² at 100% toner). Measure the real toner amounts before trusting any dose.`);
+  let doseMax = p.doseMax;
+  if (doseMax > CAL_MAX) { warnings.push(`Dose max ${doseMax} is above the calibrated maximum ${CAL_MAX.toFixed(2)}, so it was capped.`); doseMax = CAL_MAX; }
+  const doseMin = Math.min(p.doseMin, doseMax);
+  let active = new Uint8Array(n);
+  for (let i = 0; i < n; i++) active[i] = sev[i] >= p.threshold ? 1 : 0;
+  active = cleanComponents(sev, active, w, h, mmpp, p.minArea, p.keepLargest);
+  const dose = new Float32Array(n);
+  for (let i = 0; i < n; i++) if (active[i]) {
+    const t = Math.min(1, Math.max(0, (sev[i] - p.threshold) / Math.max(1e-6, 1 - p.threshold)));
+    dose[i] = doseMin + (doseMax - doseMin) * t;
+  }
+
+  // 5. printer grid
+  const wPx = Math.round(p.widthMm / 25.4 * p.dpi), hPx = Math.round(heightMm / 25.4 * p.dpi);
+  if (wPx * hPx > 25e6) throw new Error('Print area is too large for the browser. Lower the width or DPI.');
+  const doseP = resample(dose, w, h, wPx, hPx);
+  const m = Math.round(p.marginMm / 25.4 * p.dpi), W = wPx + 2 * m, H = hPx + 2 * m;
+  let cov = new Float32Array(W * H), doseC = new Float32Array(W * H);
+  for (let y = 0; y < hPx; y++) for (let x = 0; x < wPx; x++) {
+    const d = doseP[y * wPx + x], j = (y + m) * W + x + m;
+    doseC[j] = d; cov[j] = Math.min(1, Math.max(0, d / CAL_MAX));
+  }
+
+  // 6. halftone + marks + mirror
+  let on = halftone(cov, W, H, p.screen, p.cell);
+  if (p.marks && m > 0) addMarks(on, W, H, m, p.dpi);
+  if (p.mirror) {
+    const o2 = new Uint8Array(W * H), d2 = new Float32Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { o2[y * W + x] = on[y * W + W - 1 - x]; d2[y * W + x] = doseC[y * W + W - 1 - x]; }
+    on = o2; doseC = d2;
+  }
+
+  // 7. QC
+  const onF = new Float32Array(W * H); let onSum = 0;
+  for (let i = 0; i < W * H; i++) { onF[i] = on[i] * CAL_MAX; onSum += on[i]; }
+  const deliv = gaussBlur(onF, W, H, 0.5 / 25.4 * p.dpi);
+  let errSum = 0, tgtSum = 0, tgtN = 0;
+  for (let i = 0; i < W * H; i++) if (doseC[i] > 0) { errSum += Math.abs(deliv[i] - doseC[i]); tgtSum += doseC[i]; tgtN++; }
+  const relErr = tgtN ? errSum / tgtSum : null;
+  if (!tgtN) warnings.push('No area is above the spot threshold, so there is nothing to print.');
+
+  let actN = 0, dMin = Infinity, dSum = 0, dMx = 0, eryN = 0;
+  for (let i = 0; i < n; i++) {
+    if (active[i]) { actN++; dMin = Math.min(dMin, dose[i]); dSum += dose[i]; }
+    dMx = Math.max(dMx, dose[i]); eryN += ery[i];
+  }
+  let vL = 0, vN = 0; for (let i = 0; i < n; i++) if (valid[i]) { vL += base[0][i]; vN++; }
+  const r2 = (v, d = 2) => Math.round(v * 10 ** d) / 10 ** d;
+  const pxCm2 = (25.4 / p.dpi / 10) ** 2;
+  const report = {
+    input: srcName, processed_size_px: [w, h],
+    physical_size_mm: [r2(p.widthMm), r2(heightMm)], mm_per_px: r2(mmpp, 5),
+    print: { dpi: p.dpi, screen: p.screen, cell_px: p.cell, canvas_px: [W, H] },
+    baseline_L_mean: r2(vN ? vL / vN : 0), baseline_inlier_fraction: r2(inlierFrac, 3),
+    severity_full_scale_dL: r2(scale), severity_threshold: p.threshold,
+    active_area_mm2: r2(actN * mmpp * mmpp), active_fraction_of_image: r2(actN / n, 4),
+    target_dose_ug_cm2: { min: actN ? r2(dMin) : 0, mean_active: actN ? r2(dSum / actN) : 0, max: r2(dMx) },
+    estimated_total_AA_ug: r2(onSum * pxCm2 * CAL_MAX, 3),
+    halftone_dose_relative_error: relErr === null ? null : r2(relErr, 3),
+    erythema_excluded_fraction: r2(eryN / n, 4), warnings
+  };
+  render({ w, h, img, sev, dose, doseMax, on, W, H, report, p });
+}
+
+/* ---------------- rendering ---------------- */
+function mapCanvas(w, h, fn) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'), id = ctx.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) { const [r, g, b] = fn(i); id.data[i * 4] = r; id.data[i * 4 + 1] = g; id.data[i * 4 + 2] = b; id.data[i * 4 + 3] = 255; }
+  ctx.putImageData(id, 0, 0); return c;
+}
+function panel(num, title, canvas, extra = '') {
+  const d = document.createElement('div'); d.className = 'panel';
+  d.innerHTML = `<h3><i>${num}.</i>${title}</h3>`; d.appendChild(canvas);
+  if (extra) d.insertAdjacentHTML('beforeend', extra);
+  return d;
+}
+function render(r) {
+  const { w, h, img, sev, dose, doseMax, on, W, H, report } = r;
+  const res = $('results'); res.innerHTML = '';
+  const wrap = document.createElement('div'); wrap.className = 'fade';
+
+  const panels = document.createElement('div'); panels.className = 'panels';
+  panels.appendChild(panel(1, 'Input photo', mapCanvas(w, h, i => [img[i * 4], img[i * 4 + 1], img[i * 4 + 2]]),
+    `<p>${srcName}</p>`));
+  panels.appendChild(panel(2, 'Dark-spot severity', mapCanvas(w, h, i => cmap(MAGMA, sev[i])),
+    `<div class="legend" style="background:${cssGradient(MAGMA)}"></div><div class="legend-lbl"><span>0 normal</span><span>1 darkest</span></div>`));
+  panels.appendChild(panel(3, 'Target dose (µg/cm²)', mapCanvas(w, h, i => cmap(VIRIDIS, dose[i] / Math.max(doseMax, 1e-6))),
+    `<div class="legend" style="background:${cssGradient(VIRIDIS)}"></div><div class="legend-lbl"><span>0</span><span>${doseMax.toFixed(1)}</span></div>`));
+  const pc = mapCanvas(W, H, i => on[i] ? [0, 0, 0] : [255, 255, 255]);
+  panels.appendChild(panel(4, `Print file (${r.p.dpi} dpi)`, pc,
+    `<p>Black = toner. ${W} × ${H} px, prints at true size.</p>`));
+  wrap.appendChild(panels);
+
+  const s = report, stats = [
+    ['Spot area', `${s.active_area_mm2} <small>mm²</small>`],
+    ['Share of photo treated', `${(s.active_fraction_of_image * 100).toFixed(1)} <small>%</small>`],
+    ['Dose (min / avg / max)', `${s.target_dose_ug_cm2.min} / ${s.target_dose_ug_cm2.mean_active} / ${s.target_dose_ug_cm2.max} <small>µg/cm²</small>`],
+    ['Estimated total vitamin C', `${s.estimated_total_AA_ug} <small>µg</small>`],
+    ['Print accuracy error', s.halftone_dose_relative_error === null ? '—' : `${(s.halftone_dose_relative_error * 100).toFixed(1)} <small>%</small>`],
+    ['Normal-skin fit', `${(s.baseline_inlier_fraction * 100).toFixed(0)} <small>% of pixels</small>`],
+    ['Real size', `${s.physical_size_mm[0]} × ${s.physical_size_mm[1]} <small>mm</small>`],
+    ['100% severity =', `ΔL* ${s.severity_full_scale_dL}`]
+  ];
+  const st = document.createElement('div'); st.className = 'stats';
+  st.innerHTML = stats.map(([k, v]) => `<div class="stat"><div class="k">${k}</div><div class="v">${v}</div></div>`).join('');
+  wrap.appendChild(st);
+
+  const btns = document.createElement('div'); btns.className = 'row-btns'; btns.style.marginTop = '16px';
+  btns.innerHTML = '<button class="btn" id="dlPrint">Download print file (PNG)</button><button class="btn ghost" id="dlReport">Download report (JSON)</button>';
+  wrap.appendChild(btns);
+
+  const wr = document.createElement('div'); wr.className = 'warns';
+  wr.innerHTML = s.warnings.map(x => `<div>${escapeHtml(x)}</div>`).join('');
+  wrap.appendChild(wr);
+
+  const det = document.createElement('details'); det.style.marginTop = '12px';
+  det.innerHTML = `<summary>Full report (same fields as report.json)</summary><pre>${escapeHtml(JSON.stringify(s, null, 2))}</pre>`;
+  wrap.appendChild(det);
+
+  res.appendChild(wrap);
+  lastPrint = { canvas: pc, dpi: r.p.dpi }; lastReport = s;
+  $('dlPrint').onclick = downloadPrint;
+  $('dlReport').onclick = () => saveBlob(new Blob([JSON.stringify(lastReport, null, 2)], { type: 'application/json' }), 'report.json');
+}
+function escapeHtml(t) { return String(t).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+
+/* ---------------- downloads (PNG with real DPI so it prints at true size) ---------------- */
+function saveBlob(blob, name) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const CRC_T = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+function crc32(bytes) { let c = 0xffffffff; for (const b of bytes) c = CRC_T[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xffffffff) >>> 0; }
+function downloadPrint() {
+  lastPrint.canvas.toBlob(async blob => {
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    const ppm = Math.round(lastPrint.dpi / 0.0254);
+    const chunk = new Uint8Array(21), dv = new DataView(chunk.buffer);
+    dv.setUint32(0, 9); chunk.set([112, 72, 89, 115], 4);   // "pHYs"
+    dv.setUint32(8, ppm); dv.setUint32(12, ppm); chunk[16] = 1;
+    dv.setUint32(17, crc32(chunk.subarray(4, 17)));
+    const out = new Uint8Array(buf.length + 21);
+    out.set(buf.subarray(0, 33)); out.set(chunk, 33); out.set(buf.subarray(33), 54);  // insert after IHDR
+    saveBlob(new Blob([out], { type: 'image/png' }), 'print_file.png');
+  }, 'image/png');
+}
+
+/* ---------------- image input ---------------- */
+function setSource(drawable, sw, sh, name) {
+  const s = Math.min(1, MAX_PROC / Math.max(sw, sh));
+  const c = document.createElement('canvas');
+  c.width = Math.max(2, Math.round(sw * s)); c.height = Math.max(2, Math.round(sh * s));
+  c.getContext('2d').drawImage(drawable, 0, 0, c.width, c.height);
+  srcCanvas = c; srcName = name;
+  $('imgInfo').textContent = `${name} — ${sw}×${sh}px` + (s < 1 ? ` (processed at ${c.width}×${c.height})` : '');
+  schedule(0);
+}
+function loadFile(f) {
+  if (!f || !f.type.startsWith('image/')) { $('status').textContent = 'That file is not an image.'; return; }
+  const url = URL.createObjectURL(f), im = new Image();
+  im.onload = () => { setSource(im, im.naturalWidth, im.naturalHeight, f.name); URL.revokeObjectURL(url); };
+  im.onerror = () => { $('status').textContent = 'Could not open that image.'; };
+  im.src = url;
+}
+function makeSample() {
+  const w = 600, h = 450, c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d'), id = ctx.createImageData(w, h);
+  let seed = 7; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const spots = [[250, 210, 70, 0.55], [330, 250, 45, 0.45], [430, 140, 22, 0.35], [140, 330, 14, 0.3]];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const light = 1.06 - 0.16 * (x / w) - 0.10 * (y / h);           // uneven lighting
+    let r = 222 * light, g = 178 * light, b = 150 * light, dark = 0;
+    for (const [sx, sy, sr, k] of spots) {
+      const dx = (x - sx) / sr, dy = (y - sy) / (sr * 0.8), d = dx * dx + dy * dy;
+      dark = Math.max(dark, k * Math.exp(-d * d * 0.9));
+    }
+    r *= 1 - dark * 0.75; g *= 1 - dark * 0.95; b *= 1 - dark * 1.05;
+    const red = Math.exp(-(((x - 120) / 55) ** 2 + ((y - 110) / 40) ** 2));   // reddish irritation patch
+    r += 18 * red; g -= 14 * red; b -= 6 * red;
+    const nz = (rnd() - 0.5) * 9, i = (y * w + x) * 4;
+    id.data[i] = r + nz; id.data[i + 1] = g + nz; id.data[i + 2] = b + nz; id.data[i + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+  setSource(c, w, h, 'sample_skin (synthetic)');
+}
+
+/* ---------------- wiring ---------------- */
+let timer = null;
+function schedule(delay = 250) {
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    if (!srcCanvas) return;
+    $('status').textContent = 'Working…';
+    setTimeout(() => {
+      const t0 = performance.now();
+      try { run(); $('status').textContent = `Done in ${((performance.now() - t0) / 1000).toFixed(1)} s. Change any setting to re-run.`; }
+      catch (e) { $('status').textContent = 'Error: ' + e.message; console.error(e); }
+    }, 20);
+  }, delay);
+}
+const drop = $('drop');
+drop.onclick = () => $('file').click();
+$('file').onchange = e => loadFile(e.target.files[0]);
+drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); loadFile(e.dataTransfer.files[0]); };
+$('sampleBtn').onclick = makeSample;
+for (const [id, out, fmt] of [['threshold', 'thresholdV', v => (+v).toFixed(2)], ['fullDl', 'fullDlV', v => v], ['smooth', 'smoothV', v => (+v).toFixed(2)]])
+  $(id).addEventListener('input', () => { $(out).textContent = fmt($(id).value); });
+document.querySelectorAll('aside input, aside select').forEach(el => {
+  if (el.id === 'file') return;
+  el.addEventListener(el.type === 'range' ? 'input' : 'change', () => schedule());
+});
+makeSample();   // show the sample image + results on first load
+</script>
+</body>
+</html>
