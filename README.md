@@ -15,6 +15,10 @@ Skin photo -> dark-spot (pigment) map -> dose map -> halftone print file.
      as the same options as `patch_prototype.py` (only options the script mentions are passed)
    - Keep writing `preview.png`, `print_file.png` and `report.json` into the output folder - the page shows these
    - If it fails, the error is shown with a "Back to built-in" button
+   - The uploaded .py is remembered in your own browser, so it stays after a refresh.
+     Only the latest upload is kept (a new upload replaces the old one).
+     "Back to built-in" returns to the original calculation and forgets the .py.
+     The script is never sent to GitHub or anywhere else.
 
 **Research prototype only. Not for clinical or consumer use.** Dose values use a placeholder calibration and must be replaced with measured data.
 
