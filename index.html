@@ -44,7 +44,6 @@
   .pyinfo { margin-top: 7px; font-size: 12px; color: var(--muted); }
   .pyinfo .btn { padding: 4px 9px; font-size: 12px; margin-top: 5px; }
   .pyinfo .err { color: var(--red); }
-  .btn.lilac { background: var(--lilac); border-color: var(--lilac); }
   .errbox {
     padding: 12px 14px; border-radius: 8px; background: #fff3f3; border-left: 3px solid var(--red);
     color: #7a1010; font-size: 13px; margin-bottom: 14px;
@@ -816,6 +815,7 @@ async function runPython() {
     py.globals.set('ARGS', py.toPy(args));
     const res = await py.runPythonAsync(PY_RUNNER);
     const [status, out, err, files] = res.toJs(); res.destroy();
+    if (mode !== 'py') return;                                  // switched back to built-in while running
     const secs = ((performance.now() - t0) / 1000).toFixed(1);
     if (status !== 'ok' || !files.length) {
       showPyError(status !== 'ok' ? status : 'The script finished but saved no files in the output folder.', err || out, args);
@@ -825,6 +825,7 @@ async function runPython() {
       setStatus(`Done in ${secs} s with ${pyScript.name}. Change any setting to re-run.`);
     }
   } catch (e) {
+    if (mode !== 'py') return;
     showPyError(e.message, '', null);
     setStatus('Python mode could not start.');
     console.error(e);
@@ -896,17 +897,23 @@ function updateEngineBox(failed) {
     $('pyInfo').innerHTML = `Using <b>${escapeHtml(pyScript.name)}</b>${failed ? ' — <span class="err">failed</span>' : ''}<br>${backBtnHtml()}`;
   } else {
     name.textContent = 'Built-in'; name.className = '';
-    $('pyInfo').innerHTML = pyScript
-      ? `Last uploaded: <b>${escapeHtml(pyScript.name)}</b><br><button class="btn lilac" onclick="usePython()">▶ Use it again</button>`
-      : 'Optional. Runs your Python script on the photo, right in the browser.';
+    $('pyInfo').innerHTML = 'Optional. Runs your Python script on the photo, right in the browser.';
   }
 }
-function useBuiltin() { mode = 'builtin'; updateEngineBox(false); schedule(0); }
+/* The uploaded .py is remembered in this browser only (localStorage), so it survives a refresh.
+   "Back to built-in" forgets it. */
+const PY_KEY = 'patchPrototype.script';
+function rememberPy(s) { try { localStorage.setItem(PY_KEY, JSON.stringify(s)); } catch { /* storage full or blocked: works for this visit only */ } }
+function forgetPy() { try { localStorage.removeItem(PY_KEY); } catch {} }
+function recallPy() { try { const s = JSON.parse(localStorage.getItem(PY_KEY)); return s && s.name && typeof s.text === 'string' ? s : null; } catch { return null; } }
+
+function useBuiltin() { mode = 'builtin'; pyScript = null; forgetPy(); updateEngineBox(false); schedule(0); }
 function usePython() { if (!pyScript) return; mode = 'py'; updateEngineBox(false); schedule(0); }
 async function loadPyFile(f) {
   if (!f) return;
   if (!/\.py$/i.test(f.name)) { $('pyInfo').innerHTML = '<span class="err">Please choose a .py file.</span>'; return; }
   pyScript = { name: f.name, text: await f.text() };
+  rememberPy(pyScript);
   usePython();
 }
 function setStatus(t) { $('status').textContent = t; }
@@ -945,6 +952,8 @@ document.querySelectorAll('aside input, aside select').forEach(el => {
   if (el.id === 'file') return;
   el.addEventListener(el.type === 'range' ? 'input' : 'change', () => schedule());
 });
+pyScript = recallPy();                       // a .py uploaded before a refresh comes back
+if (pyScript) { mode = 'py'; updateEngineBox(false); }
 makeSample();   // show the sample image + results on first load
 </script>
 </body>
